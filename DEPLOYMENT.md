@@ -91,8 +91,9 @@ The database will be accessible internally as: `postgresql://postgres:<password>
    JWT_SECRET=<generate-32-char-random-string>
    JWT_EXPIRES_IN=7d
    FRONTEND_URL=https://yourdomain.com
-   GOOGLE_CLIENT_ID=<your-google-client-id>
-   GOOGLE_CLIENT_SECRET=<your-google-client-secret>
+   API_URL=https://api.yourdomain.com
+   GOOGLE_CLIENT_ID=<your-production-google-client-id>
+   GOOGLE_CLIENT_SECRET=<your-production-google-client-secret>
    FACEBOOK_APP_ID=<your-facebook-app-id>
    FACEBOOK_APP_SECRET=<your-facebook-app-secret>
    ```
@@ -140,12 +141,22 @@ Update your OAuth provider settings with production URLs:
 
 ### Google OAuth Console
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Navigate to your OAuth 2.0 credentials
-3. Add authorized redirect URIs:
+Create a **Web application** OAuth client (not iOS/Android/Desktop) for production. Do not reuse the local client's ID/secret.
+
+1. Go to [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials)
+2. Open the **production** OAuth 2.0 Client
+3. **Authorized JavaScript origins** (no path, no trailing slash):
+   ```
+   https://yourdomain.com
+   https://api.yourdomain.com
+   ```
+4. **Authorized redirect URIs** — this must be the **API** callback, not the React `/auth/callback` page:
    ```
    https://api.yourdomain.com/api/auth/google/callback
    ```
+   Match exactly: `https` (not `http`), no trailing slash, no `:3001` port unless that is really in the public URL.
+5. Put this client's ID and secret in the **API** Coolify env vars, then restart the API.
+6. Confirm Coolify API logs contain: `[oauth] Google redirect_uri: https://api.yourdomain.com/api/auth/google/callback`
 
 ### Facebook Developers
 
@@ -255,11 +266,16 @@ For production traffic:
 - Ensure database service name matches connection string
 - Verify database is running in Coolify dashboard
 
-### OAuth redirects failing
+### OAuth redirects failing (`Error 400: redirect_uri_mismatch`)
 
-- Verify OAuth callback URLs match production domain
-- Check CORS settings in API
-- Ensure `FRONTEND_URL` is set correctly
+Google compares the `redirect_uri` the API sends with the list on **that** OAuth client. Local works because localhost is registered on the local client.
+
+- Set **API** env `API_URL` to the public API origin (same host the browser uses), no trailing slash
+- Put the **production** `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` on the API service (not the local ones)
+- In Google Console, add exactly `{API_URL}/api/auth/google/callback` — not the frontend URL
+- `FRONTEND_URL` is only where users return after Google; it is not the Google redirect URI
+- After saving Google Console URIs, wait a few minutes, then restart the API
+- Check CORS if the browser never reaches Google; that is a separate issue from `redirect_uri_mismatch`
 
 ### Build failures
 
@@ -323,6 +339,7 @@ DATABASE_URL=postgresql://postgres:<password>@studymate-postgres:5432/studymate
 JWT_SECRET=<min-32-chars>
 JWT_EXPIRES_IN=7d
 FRONTEND_URL=https://yourdomain.com
+API_URL=https://api.yourdomain.com
 GOOGLE_CLIENT_ID=xxx
 GOOGLE_CLIENT_SECRET=xxx
 FACEBOOK_APP_ID=xxx

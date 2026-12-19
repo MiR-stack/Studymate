@@ -4,7 +4,33 @@ const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID!;
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET!;
 const FACEBOOK_APP_ID = process.env.FACEBOOK_APP_ID!;
 const FACEBOOK_APP_SECRET = process.env.FACEBOOK_APP_SECRET!;
-const API_URL = process.env.API_URL || "http://localhost:3001";
+
+function stripTrailingSlash(url: string) {
+  return url.replace(/\/+$/, "");
+}
+
+const API_URL = stripTrailingSlash(process.env.API_URL || "http://localhost:3001");
+
+function googleRedirectUri() {
+  return stripTrailingSlash(
+    process.env.GOOGLE_CALLBACK_URL || `${API_URL}/api/auth/google/callback`,
+  );
+}
+
+function facebookRedirectUri() {
+  return stripTrailingSlash(
+    process.env.FACEBOOK_CALLBACK_URL || `${API_URL}/api/auth/facebook/callback`,
+  );
+}
+
+if (process.env.NODE_ENV === "production" && /localhost|127\.0\.0\.1/.test(API_URL)) {
+  console.error(
+    "[oauth] API_URL is still a local address. Google will reject sign-in with redirect_uri_mismatch. Set API_URL to the public API origin (no trailing slash), e.g. https://api.yourdomain.com",
+  );
+}
+
+console.info("[oauth] Google redirect_uri:", googleRedirectUri());
+console.info("[oauth] Facebook redirect_uri:", facebookRedirectUri());
 
 const RETRYABLE_NETWORK_CODES = new Set([
   "ECONNRESET",
@@ -50,7 +76,7 @@ export class OAuthService {
    * Get Google OAuth authorization URL
    */
   getGoogleAuthUrl(state?: string): string {
-    const redirectUri = `${API_URL}/api/auth/google/callback`;
+    const redirectUri = googleRedirectUri();
     const scope = "openid profile email";
 
     const params = new URLSearchParams({
@@ -70,7 +96,7 @@ export class OAuthService {
    * Exchange Google authorization code for access token and get user profile
    */
   async getGoogleProfile(code: string): Promise<OAuthProfile> {
-    const redirectUri = `${API_URL}/api/auth/google/callback`;
+    const redirectUri = googleRedirectUri();
 
     // Exchange code for token - Google expects form-urlencoded, not JSON
     const tokenParams = new URLSearchParams({
@@ -125,7 +151,7 @@ export class OAuthService {
    * Get Facebook OAuth authorization URL
    */
   getFacebookAuthUrl(state?: string): string {
-    const redirectUri = `${API_URL}/api/auth/facebook/callback`;
+    const redirectUri = facebookRedirectUri();
     const scope = "email,public_profile";
 
     const params = new URLSearchParams({
@@ -143,7 +169,7 @@ export class OAuthService {
    * Exchange Facebook authorization code for access token and get user profile
    */
   async getFacebookProfile(code: string): Promise<OAuthProfile> {
-    const redirectUri = `${API_URL}/api/auth/facebook/callback`;
+    const redirectUri = facebookRedirectUri();
 
     // Exchange code for token
     const tokenResponse = await fetch(

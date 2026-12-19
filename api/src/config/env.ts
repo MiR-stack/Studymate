@@ -11,15 +11,18 @@ const envSchema = z.object({
   JWT_SECRET: z.string(),
   JWT_EXPIRES_IN: z.string().default("7d"),
   
+  // Public origin of this API (used to build OAuth redirect_uri)
+  API_URL: z.string().url().default("http://localhost:3001"),
+
   // Google OAuth
   GOOGLE_CLIENT_ID: z.string(),
   GOOGLE_CLIENT_SECRET: z.string(),
-  GOOGLE_CALLBACK_URL: z.string().url(),
+  GOOGLE_CALLBACK_URL: z.string().url().optional(),
   
   // Facebook OAuth
   FACEBOOK_APP_ID: z.string(),
   FACEBOOK_APP_SECRET: z.string(),
-  FACEBOOK_CALLBACK_URL: z.string().url(),
+  FACEBOOK_CALLBACK_URL: z.string().url().optional(),
   
   // Frontend URL
   FRONTEND_URL: z.string().url().default("http://localhost:5173"),
