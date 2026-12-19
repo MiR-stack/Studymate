@@ -15,4 +15,7 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  // Lovable defaults Nitro to Cloudflare. Coolify/Docker needs a Node server that
+  // actually serves hashed CSS/JS from .output/public.
+  nitro: { preset: "node-server" },
 });

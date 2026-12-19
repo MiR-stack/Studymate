@@ -15,25 +15,21 @@ COPY . .
 # Accept build arguments for environment variables
 ARG VITE_API_URL
 ENV VITE_API_URL=$VITE_API_URL
+ENV NITRO_PRESET=node-server
 
 # Build with production environment
 RUN bun run build
 
-# Production stage - Run with Bun (TanStack Start needs SSR)
+# Production stage - Nitro node-server output is standalone
 FROM base AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
+ENV HOST=0.0.0.0
 ENV PORT=3000
 
-# Copy node_modules from deps
-COPY --from=deps /app/node_modules ./node_modules
-
-# Copy built application from builder
 COPY --from=builder /app/.output ./.output
-COPY --from=builder /app/package.json ./
 
 EXPOSE 3000
 
-# Start the TanStack Start server
 CMD ["bun", "run", ".output/server/index.mjs"]

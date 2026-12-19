@@ -112,16 +112,20 @@ The database will be accessible internally as: `postgresql://postgres:<password>
    - **Git Repository**: Same repository
    - **Branch**: `main`
    - **Build Pack**: `Dockerfile`
-   - **Dockerfile Location**: `client/Dockerfile`
+   - **Base Directory**: `client` (required so Docker copies `client/package.json`, not the repo root)
+   - **Dockerfile Location**: `Dockerfile` (inside the base directory)
    - **Port**: `3000`
    - **Name**: `studymate-client`
+   - Do **not** enable **Is it a static site?** — this is an SSR server, not a `dist/` SPA
 
-3. **Environment Variables**:
+3. **Environment Variables** — mark `VITE_API_URL` as **available at build time** (Vite inlines it during `bun run build`):
 
    ```env
    VITE_API_URL=https://api.yourdomain.com
    PORT=3000
    NODE_ENV=production
+   HOST=0.0.0.0
+   NITRO_PRESET=node-server
    ```
 
 4. **Domain Configuration**:
@@ -272,6 +276,15 @@ For production traffic:
 - Check `VITE_API_URL` build-time variable
 - Verify CORS is configured for your domain in API
 - Check browser console for errors
+
+### Client loads but CSS/JS is missing (unstyled page)
+
+This is usually a hashed stylesheet 404, not a Tailwind bug.
+
+- Confirm **Base Directory** is `client` and the app is **not** marked as a static site
+- Redeploy after the `node-server` Nitro preset change so `/assets/*.css` is served from `.output/public`
+- In DevTools → Network, a `/assets/styles-*.css` request should be `200` with `content-type: text/css`. `404` or `text/html` means the proxy is falling back to the HTML shell
+- `VITE_API_URL` must be a **build-time** env/arg in Coolify, not runtime-only
 
 ## Production Checklist
 
