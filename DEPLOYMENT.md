@@ -16,7 +16,7 @@ Your deployment will consist of:
 
 - **PostgreSQL Database** (managed by Coolify)
 - **API Service** (Bun + Hono backend on port 3001)
-- **Client Service** (TanStack Start frontend on port 80/443)
+- **Client Service** (TanStack Start SSR frontend on port 3000)
 
 ## Step 1: Prepare Your Oracle Cloud Instance
 
@@ -30,8 +30,9 @@ ssh ubuntu@<your-oracle-ip>
 sudo apt update && sudo apt upgrade -y
 
 # Configure firewall rules in Oracle Cloud Console:
-# - Open port 80 (HTTP)
-# - Open port 443 (HTTPS)
+# - Open port 80 (HTTP) - for reverse proxy
+# - Open port 443 (HTTPS) - for reverse proxy
+# - Open port 3000 (Client SSR server)
 # - Open port 3001 (API - optional, can be internal only)
 # - Open port 8000 (Coolify dashboard)
 ```
@@ -112,13 +113,15 @@ The database will be accessible internally as: `postgresql://postgres:<password>
    - **Branch**: `main`
    - **Build Pack**: `Dockerfile`
    - **Dockerfile Location**: `client/Dockerfile`
-   - **Port**: `80`
+   - **Port**: `3000`
    - **Name**: `studymate-client`
 
-3. **Environment Variables** (build-time):
+3. **Environment Variables**:
 
    ```env
    VITE_API_URL=https://api.yourdomain.com
+   PORT=3000
+   NODE_ENV=production
    ```
 
 4. **Domain Configuration**:

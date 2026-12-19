@@ -19,15 +19,21 @@ ENV VITE_API_URL=$VITE_API_URL
 # Build with production environment
 RUN bun run build
 
-# Production stage with nginx to serve static files
-FROM nginx:alpine AS runner
+# Production stage - Run with Bun (TanStack Start needs SSR)
+FROM base AS runner
+WORKDIR /app
 
-# Copy built assets from builder
-COPY --from=builder /app/.output/public /usr/share/nginx/html
+ENV NODE_ENV=production
+ENV PORT=3000
 
-# Copy nginx configuration
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Copy node_modules from deps
+COPY --from=deps /app/node_modules ./node_modules
 
-EXPOSE 80
+# Copy built application from builder
+COPY --from=builder /app/.output ./.output
+COPY --from=builder /app/package.json ./
 
-CMD ["nginx", "-g", "daemon off;"]
+EXPOSE 3000
+
+# Start the TanStack Start server
+CMD ["bun", "run", ".output/server/index.mjs"]
