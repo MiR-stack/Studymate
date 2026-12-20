@@ -31,6 +31,7 @@ export const setQuery = (id: string) =>
   queryOptions({
     queryKey: queryKeys.set(id),
     queryFn: () => api.getSet(id),
+    staleTime: 1000 * 60 * 5, // 5 minutes
   });
 
 export const foldersQuery = queryOptions({

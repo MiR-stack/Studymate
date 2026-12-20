@@ -1,13 +1,23 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, ChevronsUpDown, Ellipsis, Search } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Check, ChevronsUpDown, Copy, Ellipsis, Pencil, Search, Trash2 } from "lucide-react";
 
 import { AppHeader } from "@/components/home/app-header";
 import { SidebarNav } from "@/components/home/app-sidebar";
 import { FlashcardsIcon } from "@/components/home/icons";
 import { MobileNav } from "@/components/home/mobile-nav";
 import { FoldersTab } from "@/components/folders/folders-tab";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,11 +31,14 @@ import {
   toLibrarySet,
   type LibraryShow,
 } from "@/lib/library";
-import { setsQuery } from "@/lib/queries";
+import { queryKeys, setsQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+import { api } from "@/lib/api";
+import { toast } from "sonner";
 
 const title = "Your library | Quizlet";
-const description = "Find, search and open the flashcard sets, folders and classes in your library.";
+const description =
+  "Find, search and open the flashcard sets, folders and classes in your library.";
 
 type LibrarySearch = {
   tab?: string | undefined;
@@ -66,21 +79,56 @@ const tabs = [
 const showOptions: LibraryShow[] = ["all", "created", "drafts"];
 
 function Dot() {
-  return <span aria-hidden className="mx-2.5 inline-block size-1 rounded-full bg-current align-middle" />;
+  return (
+    <span aria-hidden className="mx-2.5 inline-block size-1 rounded-full bg-current align-middle" />
+  );
 }
 
 function LibraryPage() {
   const search = Route.useSearch();
-  const navigate = Route.useNavigate();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [query, setQuery] = useState(search.q ?? "");
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [setToDelete, setSetToDelete] = useState<{ id: string; title: string } | null>(null);
   const { data: apiSets = [] } = useQuery(setsQuery(search.q));
   const sets = apiSets.map(toLibrarySet);
 
   const activeTab = tabs.find((tab) => tab.id === search.tab) ?? tabs[0];
   const show: LibraryShow = isLibraryShow(search.show) ? search.show : "all";
   const visible = filterSets(sets, show, query);
+
+  const deleteSetMutation = useMutation({
+    mutationFn: (setId: string) => api.deleteSet(setId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sets() });
+      toast.success("Flashcard set deleted successfully");
+      setDeleteDialogOpen(false);
+      setSetToDelete(null);
+    },
+    onError: () => {
+      toast.error("Failed to delete flashcard set");
+    },
+  });
+
+  const handleCopyLink = (setId: string) => {
+    const url = `${window.location.origin}/study/${setId}`;
+    void navigator.clipboard.writeText(url);
+    toast.success("Link copied to clipboard");
+  };
+
+  const handleDeleteClick = (setId: string, setTitle: string) => {
+    setSetToDelete({ id: setId, title: setTitle });
+    setDeleteDialogOpen(true);
+  };
+
+  const confirmDelete = () => {
+    if (setToDelete) {
+      deleteSetMutation.mutate(setToDelete.id);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -168,7 +216,10 @@ function LibraryPage() {
                         onSelect={() =>
                           void navigate({
                             to: ".",
-                            search: (prev) => ({ ...prev, show: option === "all" ? undefined : option }),
+                            search: (prev) => ({
+                              ...prev,
+                              show: option === "all" ? undefined : option,
+                            }),
                             replace: true,
                           })
                         }
@@ -233,13 +284,46 @@ function LibraryPage() {
                           Recent activity on {set.lastActivity}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        aria-label={`More options for ${set.title}`}
-                        className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-foreground transition-colors outline-hidden hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <Ellipsis className="size-6" />
-                      </button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`More options for ${set.title}`}
+                            className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-foreground transition-colors outline-hidden hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <Ellipsis className="size-6" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          sideOffset={8}
+                          className="w-[180px] rounded-xl border border-border bg-popover p-2 shadow-xl"
+                        >
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              void navigate({ to: "/create-set", search: { id: set.id } })
+                            }
+                            className="flex h-10 cursor-pointer items-center gap-3 rounded-lg px-4 text-sm font-semibold text-foreground focus:bg-accent focus:text-accent-foreground"
+                          >
+                            <Pencil className="size-4" />
+                            Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => handleCopyLink(set.id)}
+                            className="flex h-10 cursor-pointer items-center gap-3 rounded-lg px-4 text-sm font-semibold text-foreground focus:bg-accent focus:text-accent-foreground"
+                          >
+                            <Copy className="size-4" />
+                            Copy link
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => handleDeleteClick(set.id, set.title)}
+                            className="flex h-10 cursor-pointer items-center gap-3 rounded-lg px-4 text-sm font-semibold text-destructive focus:bg-destructive/10 focus:text-destructive"
+                          >
+                            <Trash2 className="size-4" />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </li>
                   ))}
                 </ul>
@@ -260,6 +344,29 @@ function LibraryPage() {
           )}
         </div>
       </main>
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent className="rounded-2xl border-0 bg-card">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete flashcard set?</AlertDialogTitle>
+            <AlertDialogDescription className="text-foreground/80">
+              Are you sure you want to delete "{setToDelete?.title}"? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-full border-0 bg-secondary-strong text-foreground hover:bg-secondary-strong/80 hover:text-foreground">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDelete}
+              disabled={deleteSetMutation.isPending}
+              className="rounded-full bg-destructive-strong text-destructive-foreground hover:bg-destructive disabled:opacity-60"
+            >
+              {deleteSetMutation.isPending ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

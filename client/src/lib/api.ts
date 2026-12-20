@@ -1,6 +1,8 @@
 import { clearToken, getToken } from "@/lib/auth";
 
-const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") || "http://localhost:3001";
+const API_BASE =
+  (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ||
+  "http://localhost:3001";
 
 export class ApiError extends Error {
   status: number;
@@ -139,7 +141,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     let message = response.statusText;
     let code: string | undefined;
     try {
-      const payload = (await response.json()) as { error?: string; message?: string; code?: string };
+      const payload = (await response.json()) as {
+        error?: string;
+        message?: string;
+        code?: string;
+      };
       message = payload.error || payload.message || message;
       code = payload.code;
     } catch {
@@ -177,41 +183,70 @@ export const api = {
     visibility?: string;
     editableBy?: string;
     cards?: { term: string; definition: string }[];
-  }) => request<{ set: ApiStudySet }>("/api/sets", { method: "POST", body }).then((data) => data.set),
+  }) =>
+    request<{ set: ApiStudySet }>("/api/sets", { method: "POST", body }).then((data) => data.set),
 
-  importSet: (body: { title?: string; description?: string; format?: "csv" | "text"; content: string }) =>
-    request<{ set: ApiStudySet }>("/api/sets/import", { method: "POST", body }).then((data) => data.set),
+  updateSet: (
+    id: string,
+    body: { title?: string; description?: string; visibility?: string; editableBy?: string },
+  ) =>
+    request<{ set: ApiStudySet }>(`/api/sets/${id}`, { method: "PATCH", body }).then(
+      (data) => data.set,
+    ),
+
+  deleteSet: (id: string) =>
+    request<{ id: string; deleted: boolean }>(`/api/sets/${id}`, { method: "DELETE" }),
+
+  importSet: (body: {
+    title?: string;
+    description?: string;
+    format?: "csv" | "text";
+    content: string;
+  }) =>
+    request<{ set: ApiStudySet }>("/api/sets/import", { method: "POST", body }).then(
+      (data) => data.set,
+    ),
 
   getSetProgress: (id: string) =>
     request<{ progress: SetProgress }>(`/api/sets/${id}/progress`).then((data) => data.progress),
 
   updateCard: (setId: string, cardId: string, body: { starred?: boolean }) =>
-    request<{ card: ApiCard }>(`/api/sets/${setId}/cards/${cardId}`, { method: "PATCH", body }).then(
-      (data) => data.card,
-    ),
+    request<{ card: ApiCard }>(`/api/sets/${setId}/cards/${cardId}`, {
+      method: "PATCH",
+      body,
+    }).then((data) => data.card),
 
   listFolders: () => request<{ folders: ApiFolder[] }>("/api/folders").then((data) => data.folders),
 
-  getFolder: (id: string) => request<{ folder: ApiFolder }>(`/api/folders/${id}`).then((data) => data.folder),
+  getFolder: (id: string) =>
+    request<{ folder: ApiFolder }>(`/api/folders/${id}`).then((data) => data.folder),
 
   createFolder: (body: { name: string; description?: string }) =>
-    request<{ folder: ApiFolder }>("/api/folders", { method: "POST", body }).then((data) => data.folder),
+    request<{ folder: ApiFolder }>("/api/folders", { method: "POST", body }).then(
+      (data) => data.folder,
+    ),
 
   deleteFolder: (id: string) =>
     request<{ id: string; deleted: boolean }>(`/api/folders/${id}`, { method: "DELETE" }),
 
   addSetToFolder: (folderId: string, setId: string) =>
-    request<{ folder: ApiFolder }>(`/api/folders/${folderId}/sets`, { method: "POST", body: { setId } }).then(
-      (data) => data.folder,
-    ),
+    request<{ folder: ApiFolder }>(`/api/folders/${folderId}/sets`, {
+      method: "POST",
+      body: { setId },
+    }).then((data) => data.folder),
 
   removeSetFromFolder: (folderId: string, setId: string) =>
-    request<{ folderId: string; setId: string; deleted: boolean }>(`/api/folders/${folderId}/sets/${setId}`, {
-      method: "DELETE",
-    }),
+    request<{ folderId: string; setId: string; deleted: boolean }>(
+      `/api/folders/${folderId}/sets/${setId}`,
+      {
+        method: "DELETE",
+      },
+    ),
 
-  submitLearnAnswer: (setId: string, body: { cardId: string; correct: boolean; sessionId?: string }) =>
-    request<{ sessionId: string }>(`/api/study/${setId}/learn/answer`, { method: "POST", body }),
+  submitLearnAnswer: (
+    setId: string,
+    body: { cardId: string; correct: boolean; sessionId?: string },
+  ) => request<{ sessionId: string }>(`/api/study/${setId}/learn/answer`, { method: "POST", body }),
 
   submitAnswers: (body: { setId: string; answers: { cardId: string; correct: boolean }[] }) =>
     request<{ sessionId: string }>("/api/study/answers", { method: "POST", body }),
@@ -229,7 +264,8 @@ export const api = {
       (data) => data.leaderboard,
     ),
 
-  getRecents: () => request<{ recents: RecentSet[] }>("/api/me/recents").then((data) => data.recents),
+  getRecents: () =>
+    request<{ recents: RecentSet[] }>("/api/me/recents").then((data) => data.recents),
 
   getStats: () => request<{ stats: UserStats }>("/api/me/stats").then((data) => data.stats),
 };
