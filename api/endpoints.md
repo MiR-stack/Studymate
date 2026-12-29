@@ -2,14 +2,15 @@
 
 Base URL: `http://localhost:3000/api`
 
-| Resource | Prefix | Auth |
-| -------- | ------ | ---- |
-| Auth | `/auth` | OAuth + Bearer for `/me` |
-| Study sets | `/sets` | Bearer (`GET /sets/:id` optional) |
-| Cards | `/sets/:setId/cards` | Bearer |
-| Folders | `/folders` | Bearer |
-| Study | `/study` | Bearer |
-| Home feed | `/me` | Bearer |
+| Resource   | Prefix               | Auth                              |
+| ---------- | -------------------- | --------------------------------- |
+| Auth       | `/auth`              | OAuth + Bearer for `/me`          |
+| Study sets | `/sets`              | Bearer (`GET /sets/:id` optional) |
+| Cards      | `/sets/:setId/cards` | Bearer                            |
+| Folders    | `/folders`           | Bearer                            |
+| Study      | `/study`             | Bearer                            |
+| Home feed  | `/me`                | Bearer                            |
+| Progress   | `/progress`          | Bearer                            |
 
 ## Authentication Endpoints
 
@@ -151,11 +152,11 @@ Returns study sets owned by the current user (soft-deleted sets are omitted).
 
 **Query**
 
-| Param    | Description                                      |
-| -------- | ------------------------------------------------ |
-| `search` | Case-insensitive match on title or description   |
+| Param    | Description                                              |
+| -------- | -------------------------------------------------------- |
+| `search` | Case-insensitive match on title or description           |
 | `sort`   | `updatedAt` (default), `createdAt`, `title`, `cardCount` |
-| `tag`    | Exact tag match (tags are stored lowercase)      |
+| `tag`    | Exact tag match (tags are stored lowercase)              |
 
 **Response** (200)
 
@@ -237,11 +238,11 @@ Parses cards from raw text or CSV and creates a set.
 }
 ```
 
-| Field       | Description |
-| ----------- | ----------- |
-| `content`   | Required. One card per line |
-| `format`    | `csv` or `text` (default `text`) |
-| `title`     | Defaults to `"Imported set"` |
+| Field     | Description                      |
+| --------- | -------------------------------- |
+| `content` | Required. One card per line      |
+| `format`  | `csv` or `text` (default `text`) |
+| `title`   | Defaults to `"Imported set"`     |
 
 **Text formats:** `term,definition`, tab-separated, `term - definition`, or `term|definition`. Quoted CSV (`"term","definition"`) is supported. Empty lines and `#` comments are skipped.
 
@@ -591,7 +592,13 @@ GET /study/:setId/learn
   "learn": {
     "setId": "set_abc123",
     "mastered": [],
-    "stillLearning": [{ "id": "crd_abc123", "term": { "text": "être" }, "definition": { "text": "to be" } }],
+    "stillLearning": [
+      {
+        "id": "crd_abc123",
+        "term": { "text": "être" },
+        "definition": { "text": "to be" }
+      }
+    ],
     "dueCount": 1,
     "newCount": 1,
     "total": 12
@@ -685,7 +692,12 @@ POST /study/:setId/test/submit
   "scorePercent": 100,
   "mistakes": [],
   "answers": [
-    { "cardId": "crd_abc123", "correct": true, "given": "to be", "expected": "to be" }
+    {
+      "cardId": "crd_abc123",
+      "correct": true,
+      "given": "to be",
+      "expected": "to be"
+    }
   ],
   "submittedAt": 1734600000000
 }
@@ -874,6 +886,413 @@ GET /me/stats
     "totalSets": 8,
     "totalCardsStudied": 240
   }
+}
+```
+
+---
+
+### Get User Settings
+
+```http
+GET /me/settings
+```
+
+Retrieve the current user's settings.
+
+**Response** (200)
+
+```json
+{
+  "settings": {
+    "dailyGoalCards": 20,
+    "defaultStudyMode": "flashcards",
+    "shuffleByDefault": true,
+    "startWith": "term"
+  }
+}
+```
+
+**Error Response** (404)
+
+```json
+{
+  "error": "User not found",
+  "code": "NOT_FOUND"
+}
+```
+
+---
+
+### Update User Settings
+
+```http
+PATCH /me/settings
+```
+
+Update one or more user settings. All fields are optional - only provided fields will be updated.
+
+**Request Body**
+
+```json
+{
+  "dailyGoalCards": 30,
+  "defaultStudyMode": "spaced",
+  "shuffleByDefault": false,
+  "startWith": "definition"
+}
+```
+
+**Field Constraints:**
+
+- `dailyGoalCards`: Integer between 1 and 1000
+- `defaultStudyMode`: One of `"flashcards"`, `"learn"`, `"write"`, `"test"`, `"match"`, `"spaced"`
+- `shuffleByDefault`: Boolean
+- `startWith`: Either `"term"` or `"definition"`
+
+**Response** (200)
+
+```json
+{
+  "settings": {
+    "dailyGoalCards": 30,
+    "defaultStudyMode": "spaced",
+    "shuffleByDefault": false,
+    "startWith": "definition"
+  }
+}
+```
+
+**Error Response** (400 Bad Request)
+
+```json
+{
+  "error": "Validation failed",
+  "code": "VALIDATION_ERROR",
+  "details": [
+    {
+      "field": "dailyGoalCards",
+      "message": "Number must be greater than or equal to 1"
+    }
+  ]
+}
+```
+
+**Error Response** (404)
+
+```json
+{
+  "error": "User not found",
+  "code": "NOT_FOUND"
+}
+```
+
+---
+
+## Card Progress & Tracking
+
+### Get Progress Summary
+
+```http
+GET /progress/summary
+```
+
+Get overall progress statistics for the authenticated user across all sets.
+
+**Response** (200)
+
+```json
+{
+  "summary": {
+    "totalCards": 150,
+    "dueCards": 23,
+    "masteredCards": 45,
+    "learningCards": 82,
+    "newCards": 0,
+    "avgReviewCount": 5,
+    "totalReviews": 750,
+    "sets": [
+      {
+        "setId": "set_abc123",
+        "cardCount": 50,
+        "dueCount": 10,
+        "masteredCount": 15
+      }
+    ]
+  }
+}
+```
+
+---
+
+### Get Due Cards
+
+```http
+GET /progress/due?setId={setId}
+```
+
+Get all cards that are due for review. Optionally filter by set.
+
+**Query Parameters:**
+
+- `setId` (optional): Filter due cards by specific set ID
+
+**Response** (200)
+
+```json
+{
+  "dueCards": [
+    {
+      "cardId": "card_xyz789",
+      "setId": "set_abc123",
+      "dueAt": 1734600000000,
+      "level": 2,
+      "reviewCount": 5
+    }
+  ]
+}
+```
+
+---
+
+### Get Starred Cards
+
+```http
+GET /progress/starred?setId={setId}
+```
+
+Get all cards that the user has starred. Optionally filter by set.
+
+**Query Parameters:**
+
+- `setId` (optional): Filter starred cards by specific set ID
+
+**Response** (200)
+
+```json
+{
+  "starredCards": [
+    {
+      "cardId": "card_xyz789",
+      "setId": "set_abc123",
+      "starredAt": 1734600000000
+    }
+  ]
+}
+```
+
+---
+
+### Get Set Progress
+
+```http
+GET /progress/sets/:setId
+```
+
+Get progress for all cards in a specific set.
+
+**Response** (200)
+
+```json
+{
+  "progress": [
+    {
+      "cardId": "card_xyz789",
+      "status": "learning",
+      "level": 2,
+      "difficulty": 250,
+      "intervalDays": 6,
+      "lastReview": 1734000000000,
+      "dueAt": 1734600000000,
+      "reviewCount": 5,
+      "lapseCount": 1
+    },
+    {
+      "cardId": "card_abc456",
+      "status": "new",
+      "level": 0,
+      "reviewCount": 0,
+      "lapseCount": 0
+    },
+    {
+      "cardId": "card_def789",
+      "status": "due",
+      "level": 3,
+      "difficulty": 280,
+      "intervalDays": 14,
+      "lastReview": 1733000000000,
+      "dueAt": 1734500000000,
+      "reviewCount": 12,
+      "lapseCount": 2
+    }
+  ]
+}
+```
+
+**Status Values:**
+
+- `new`: Card has never been reviewed
+- `learning`: Card is being learned (not yet due)
+- `due`: Card is due for review
+
+**Level Values:**
+
+- `0`: New or failed (interval = 0 days)
+- `1`: Just learned (interval = 1 day)
+- `2`: Short-term (interval 2-6 days)
+- `3`: Medium-term (interval 7-20 days)
+- `4`: Mastered (interval 21+ days)
+
+---
+
+### Reset Set Progress
+
+```http
+DELETE /progress/sets/:setId
+```
+
+Reset all progress for cards in a specific set. This removes all spaced repetition data.
+
+**Response** (200)
+
+```json
+{
+  "setId": "set_abc123",
+  "reset": true
+}
+```
+
+---
+
+### Get Card Progress
+
+```http
+GET /progress/cards/:cardId
+```
+
+Get progress for a specific card.
+
+**Response** (200)
+
+```json
+{
+  "progress": {
+    "cardId": "card_xyz789",
+    "setId": "set_abc123",
+    "status": "learning",
+    "level": 2,
+    "difficulty": 250,
+    "intervalDays": 6,
+    "lastReview": 1734000000000,
+    "dueAt": 1734600000000,
+    "reviewCount": 5,
+    "lapseCount": 1
+  }
+}
+```
+
+**Error Response** (404)
+
+```json
+{
+  "error": "Card not found",
+  "code": "NOT_FOUND"
+}
+```
+
+---
+
+### Get Card Review History
+
+```http
+GET /progress/cards/:cardId/history?limit={limit}
+```
+
+Get review history for a specific card, ordered by most recent first.
+
+**Query Parameters:**
+
+- `limit` (optional, default: 50): Maximum number of reviews to return
+
+**Response** (200)
+
+```json
+{
+  "history": [
+    {
+      "id": "log_abc123",
+      "reviewedAt": 1734600000000,
+      "correct": true,
+      "responseMs": 2500,
+      "levelAfter": 2,
+      "intervalAfterDays": 6,
+      "sessionId": "sess_xyz789"
+    },
+    {
+      "id": "log_def456",
+      "reviewedAt": 1734000000000,
+      "correct": false,
+      "responseMs": 5000,
+      "levelAfter": 0,
+      "intervalAfterDays": 0,
+      "sessionId": "sess_xyz789"
+    }
+  ]
+}
+```
+
+---
+
+### Reset Card Progress
+
+```http
+DELETE /progress/cards/:cardId
+```
+
+Reset progress for a specific card. This removes all spaced repetition data for this card.
+
+**Response** (200)
+
+```json
+{
+  "cardId": "card_xyz789",
+  "reset": true
+}
+```
+
+**Error Response** (404)
+
+```json
+{
+  "error": "Card not found",
+  "code": "NOT_FOUND"
+}
+```
+
+---
+
+### Toggle Card Star
+
+```http
+POST /progress/cards/:cardId/star
+```
+
+Toggle star status for a card. If starred, it will be unstarred. If unstarred, it will be starred.
+
+**Response** (200)
+
+```json
+{
+  "cardId": "card_xyz789",
+  "starred": true
+}
+```
+
+**Error Response** (404)
+
+```json
+{
+  "error": "Card not found",
+  "code": "NOT_FOUND"
 }
 ```
 

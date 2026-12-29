@@ -29,16 +29,26 @@ import {
   type Sorting,
 } from "@/lib/study-session";
 import { api } from "@/lib/api";
+import { getToken } from "@/lib/auth";
 import { useStarred } from "@/lib/starred";
 import { studyTargetQuery } from "@/lib/queries";
 import { loadStudyTarget } from "@/lib/study-sets";
 import { cn } from "@/lib/utils";
+import { useSubmitAnswers } from "@/lib/progress";
 
 export const Route = createFileRoute("/_authenticated/study/$setId")({
   loader: async ({ params }) => {
     const set = await loadStudyTarget(params.setId);
     if (!set) throw notFound();
-    return { title: set.title, cards: set.cards };
+
+    // Fetch progress to resume from where user left off
+    try {
+      const progress = await api.getSetProgress(params.setId);
+      return { title: set.title, cards: set.cards, progress };
+    } catch (error) {
+      console.error("Failed to load progress:", error);
+      return { title: set.title, cards: set.cards, progress: [] };
+    }
   },
   head: ({ loaderData }) => {
     const title = loaderData ? `${loaderData.title} flashcards | Quizlet` : "Flashcards | Quizlet";
@@ -92,8 +102,36 @@ function speak(text: string) {
 
 function StudyPage() {
   const { setId } = Route.useParams();
-  const { cards } = Route.useLoaderData();
+  const { cards, progress = [] } = Route.useLoaderData();
   const allIds = cards.map((_, index) => String(index));
+
+  // Filter cards based on progress - prioritize new and due cards
+  const getResumeCards = () => {
+    if (progress.length === 0) return allIds;
+
+    const now = Date.now();
+    const progressByCardId = new Map(progress.map((p, idx) => [p.cardId, { ...p, index: idx }]));
+
+    // Categorize cards
+    const newCards: string[] = [];
+    const dueCards: string[] = [];
+    const learningCards: string[] = [];
+
+    allIds.forEach((id) => {
+      const cardProgress = progressByCardId.get(cards[Number(id)]?.id);
+
+      if (!cardProgress || cardProgress.reviewCount === 0) {
+        newCards.push(id); // Never reviewed
+      } else if (cardProgress.dueAt && cardProgress.dueAt <= now) {
+        dueCards.push(id); // Due for review
+      } else {
+        learningCards.push(id); // Learning but not due yet
+      }
+    });
+
+    // Priority: due cards first, then new cards, then learning cards
+    return [...dueCards, ...newCards, ...learningCards];
+  };
 
   const [options, setOptions] = useState<StudyOptions>({
     sorting: "basic",
@@ -104,10 +142,18 @@ function StudyPage() {
   });
   const [lastTracked, setLastTracked] = useState<Exclude<Sorting, "browsing">>("basic");
   const [starred, setStarred] = useStarred(setId);
-  const [session, setSession] = useState(() => startSession(allIds));
+  const [session, setSession] = useState(() => startSession(getResumeCards()));
   const [flipped, setFlipped] = useState(false);
   const [hintShown, setHintShown] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
+
+  // Progress tracking state
+  const [sessionId, setSessionId] = useState<string>();
+  const [answerBuffer, setAnswerBuffer] = useState<
+    Array<{ cardId: string; correct: boolean; responseMs: number }>
+  >([]);
+  const [answerStartTime, setAnswerStartTime] = useState<number>(Date.now());
+  const submitAnswers = useSubmitAnswers();
 
   const tracking = options.sorting !== "browsing";
   const finished = isFinished(session);
@@ -121,9 +167,18 @@ function StudyPage() {
     setSession(next);
     setFlipped(false);
     setHintShown(false);
+    setAnswerStartTime(Date.now()); // Reset timer for new card
   };
-  const restart = (starredOnly = options.starredOnly) =>
-    showCard(startSession(starredOnly ? allIds.filter((id) => starred.includes(id)) : allIds));
+
+  const restart = (starredOnly = options.starredOnly) => {
+    const resumeCards = getResumeCards();
+    showCard(
+      startSession(starredOnly ? resumeCards.filter((id) => starred.includes(id)) : resumeCards),
+    );
+    // Reset session tracking
+    setSessionId(undefined);
+    setAnswerBuffer([]);
+  };
 
   const changeOptions = (patch: Partial<StudyOptions>) => {
     setOptions((prev) => ({ ...prev, ...patch }));
@@ -141,17 +196,118 @@ function StudyPage() {
     if (next.length === 0) setOptions((prev) => ({ ...prev, starredOnly: false }));
   };
 
-  const backward = () => {
+  // Submit answers to backend
+  const submitAnswersBatch = async (answers: typeof answerBuffer, useBeacon = false) => {
+    if (answers.length === 0) return;
+
+    try {
+      const payload = {
+        setId,
+        sessionId,
+        answers: answers.map((a) => ({
+          cardId: cards[Number(a.cardId)]?.id || a.cardId,
+          correct: a.correct,
+          responseMs: a.responseMs,
+        })),
+      };
+
+      if (useBeacon && navigator.sendBeacon) {
+        // Use sendBeacon for synchronous submission during page unload
+        // Must use full API URL and include auth token in the request body
+        // since sendBeacon doesn't send Authorization headers
+        const url = api.url("/api/study/answers");
+        const token = getToken();
+
+        const beaconPayload = {
+          ...payload,
+          _token: token, // Send token in body for server-side auth
+        };
+
+        const blob = new Blob([JSON.stringify(beaconPayload)], { type: "application/json" });
+        const sent = navigator.sendBeacon(url, blob);
+        if (!sent) {
+          console.warn("sendBeacon failed, data may be lost");
+        }
+      } else {
+        // Normal async submission
+        const result = await submitAnswers.mutateAsync(payload);
+
+        if (!sessionId) {
+          setSessionId(result.sessionId);
+        }
+      }
+
+      setAnswerBuffer([]);
+    } catch (error) {
+      console.error("Failed to submit answers:", error);
+      // Keep answers in buffer to retry later
+    }
+  };
+
+  const recordAnswer = async (cardId: string, correct: boolean) => {
+    if (!tracking) return; // Only record if tracking is enabled
+
+    const responseMs = Date.now() - answerStartTime;
+    const newAnswer = { cardId, correct, responseMs };
+    const newBuffer = [...answerBuffer, newAnswer];
+
+    setAnswerBuffer(newBuffer);
+    // Submit batch every 5 answers or when session finishes
+    if (newBuffer.length >= 5 || session.position >= session.queue.length - 1) {
+      await submitAnswersBatch(newBuffer);
+    }
+  };
+
+  const backward = async () => {
     if (finished) return;
+    const result = tracking ? "learning" : undefined;
+    if (currentId && result) {
+      await recordAnswer(currentId, false);
+    }
     showCard(tracking ? answer(session, "learning", options.sorting) : step(session, -1));
   };
-  const forward = () => {
+
+  const forward = async () => {
     if (finished) return;
+    const result = tracking ? "know" : undefined;
+    if (currentId && result) {
+      await recordAnswer(currentId, true);
+    }
     showCard(tracking ? answer(session, "know", options.sorting) : step(session, 1));
   };
+
   const flip = () => {
     if (!finished && !options.bothSides) setFlipped((value) => !value);
   };
+
+  // Submit any remaining answers when session finishes
+  useEffect(() => {
+    if (finished && answerBuffer.length > 0) {
+      submitAnswersBatch(answerBuffer);
+    }
+  }, [finished]);
+
+  // Submit any remaining answers when component unmounts or user navigates away
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (answerBuffer.length > 0) {
+        // Use sendBeacon for reliable submission during page unload
+        submitAnswersBatch(answerBuffer, true);
+      }
+    };
+
+    // Handle browser close/refresh
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    // Handle component unmount (navigation away)
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      if (answerBuffer.length > 0) {
+        // Try to submit synchronously on unmount
+        submitAnswersBatch(answerBuffer, true);
+      }
+    };
+  }, [answerBuffer]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

@@ -22,6 +22,7 @@ import { Route as AuthenticatedFoldersFolderIdRouteImport } from './routes/_auth
 import { Route as AuthenticatedLearnSetIdRouteImport } from './routes/_authenticated/learn.$setId'
 import { Route as AuthenticatedMatchSetIdRouteImport } from './routes/_authenticated/match.$setId'
 import { Route as AuthenticatedStudySetIdRouteImport } from './routes/_authenticated/study.$setId'
+import { Route as AuthenticatedStudyDueReviewRouteImport } from './routes/_authenticated/study.due-review'
 import { Route as AuthenticatedTestSetIdRouteImport } from './routes/_authenticated/test.$setId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -89,6 +90,12 @@ const AuthenticatedStudySetIdRoute = AuthenticatedStudySetIdRouteImport.update({
   path: '/study/$setId',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedStudyDueReviewRoute =
+  AuthenticatedStudyDueReviewRouteImport.update({
+    id: '/study/due-review',
+    path: '/study/due-review',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedTestSetIdRoute = AuthenticatedTestSetIdRouteImport.update({
   id: '/test/$setId',
   path: '/test/$setId',
@@ -108,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/learn/$setId': typeof AuthenticatedLearnSetIdRoute
   '/match/$setId': typeof AuthenticatedMatchSetIdRoute
   '/study/$setId': typeof AuthenticatedStudySetIdRoute
+  '/study/due-review': typeof AuthenticatedStudyDueReviewRoute
   '/test/$setId': typeof AuthenticatedTestSetIdRoute
 }
 export interface FileRoutesByTo {
@@ -122,6 +130,7 @@ export interface FileRoutesByTo {
   '/learn/$setId': typeof AuthenticatedLearnSetIdRoute
   '/match/$setId': typeof AuthenticatedMatchSetIdRoute
   '/study/$setId': typeof AuthenticatedStudySetIdRoute
+  '/study/due-review': typeof AuthenticatedStudyDueReviewRoute
   '/test/$setId': typeof AuthenticatedTestSetIdRoute
 }
 export interface FileRoutesById {
@@ -139,6 +148,7 @@ export interface FileRoutesById {
   '/_authenticated/learn/$setId': typeof AuthenticatedLearnSetIdRoute
   '/_authenticated/match/$setId': typeof AuthenticatedMatchSetIdRoute
   '/_authenticated/study/$setId': typeof AuthenticatedStudySetIdRoute
+  '/_authenticated/study/due-review': typeof AuthenticatedStudyDueReviewRoute
   '/_authenticated/test/$setId': typeof AuthenticatedTestSetIdRoute
 }
 export interface FileRouteTypes {
@@ -156,6 +166,7 @@ export interface FileRouteTypes {
     | '/learn/$setId'
     | '/match/$setId'
     | '/study/$setId'
+    | '/study/due-review'
     | '/test/$setId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -170,6 +181,7 @@ export interface FileRouteTypes {
     | '/learn/$setId'
     | '/match/$setId'
     | '/study/$setId'
+    | '/study/due-review'
     | '/test/$setId'
   id:
     | '__root__'
@@ -186,6 +198,7 @@ export interface FileRouteTypes {
     | '/_authenticated/learn/$setId'
     | '/_authenticated/match/$setId'
     | '/_authenticated/study/$setId'
+    | '/_authenticated/study/due-review'
     | '/_authenticated/test/$setId'
   fileRoutesById: FileRoutesById
 }
@@ -288,6 +301,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStudySetIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/study/due-review': {
+      id: '/_authenticated/study/due-review'
+      path: '/study/due-review'
+      fullPath: '/study/due-review'
+      preLoaderRoute: typeof AuthenticatedStudyDueReviewRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/test/$setId': {
       id: '/_authenticated/test/$setId'
       path: '/test/$setId'
@@ -306,6 +326,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedLearnSetIdRoute: typeof AuthenticatedLearnSetIdRoute
   AuthenticatedMatchSetIdRoute: typeof AuthenticatedMatchSetIdRoute
   AuthenticatedStudySetIdRoute: typeof AuthenticatedStudySetIdRoute
+  AuthenticatedStudyDueReviewRoute: typeof AuthenticatedStudyDueReviewRoute
   AuthenticatedTestSetIdRoute: typeof AuthenticatedTestSetIdRoute
 }
 
@@ -317,6 +338,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedLearnSetIdRoute: AuthenticatedLearnSetIdRoute,
   AuthenticatedMatchSetIdRoute: AuthenticatedMatchSetIdRoute,
   AuthenticatedStudySetIdRoute: AuthenticatedStudySetIdRoute,
+  AuthenticatedStudyDueReviewRoute: AuthenticatedStudyDueReviewRoute,
   AuthenticatedTestSetIdRoute: AuthenticatedTestSetIdRoute,
 }
 

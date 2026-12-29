@@ -4,6 +4,19 @@ import { reviewLogs, studySessions, studySets, users } from "../db/schema";
 import { mapStudySet } from "../utils/mappers";
 import { NotFoundError } from "../utils/errors";
 
+type UpdateUserSettingsData = {
+  dailyGoalCards?: number;
+  defaultStudyMode?:
+    | "flashcards"
+    | "learn"
+    | "write"
+    | "test"
+    | "match"
+    | "spaced";
+  shuffleByDefault?: boolean;
+  startWith?: "term" | "definition";
+};
+
 function startOfDayInTimeZone(date: Date, timeZone: string): Date {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -86,7 +99,9 @@ export class MeService {
     const setRows = await db
       .select()
       .from(studySets)
-      .where(and(inArray(studySets.id, orderedIds), isNull(studySets.deletedAt)));
+      .where(
+        and(inArray(studySets.id, orderedIds), isNull(studySets.deletedAt)),
+      );
     const byId = new Map(setRows.map((s) => [s.id, s]));
 
     return orderedIds.flatMap((id) => {
@@ -160,6 +175,63 @@ export class MeService {
       currentStreak,
       totalSets,
       totalCardsStudied,
+    };
+  }
+
+  async getSettings(userId: string) {
+    const [user] = await db
+      .select({
+        dailyGoalCards: users.dailyGoalCards,
+        defaultStudyMode: users.defaultStudyMode,
+        shuffleByDefault: users.shuffleByDefault,
+        startWith: users.startWith,
+      })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!user) throw new NotFoundError("User not found");
+
+    return user;
+  }
+
+  async updateSettings(userId: string, settings: UpdateUserSettingsData) {
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!user) throw new NotFoundError("User not found");
+
+    const updateData: Partial<typeof users.$inferInsert> = {
+      updatedAt: new Date(),
+    };
+
+    if (settings.dailyGoalCards !== undefined) {
+      updateData.dailyGoalCards = settings.dailyGoalCards;
+    }
+    if (settings.defaultStudyMode !== undefined) {
+      updateData.defaultStudyMode = settings.defaultStudyMode;
+    }
+    if (settings.shuffleByDefault !== undefined) {
+      updateData.shuffleByDefault = settings.shuffleByDefault;
+    }
+    if (settings.startWith !== undefined) {
+      updateData.startWith = settings.startWith;
+    }
+
+    const [updatedUser] = await db
+      .update(users)
+      .set(updateData)
+      .where(eq(users.id, userId))
+      .returning();
+
+    return {
+      dailyGoalCards: updatedUser.dailyGoalCards,
+      defaultStudyMode: updatedUser.defaultStudyMode,
+      shuffleByDefault: updatedUser.shuffleByDefault,
+      startWith: updatedUser.startWith,
     };
   }
 }

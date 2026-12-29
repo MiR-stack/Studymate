@@ -104,6 +104,82 @@ export type MatchLeaderboard = {
   topTimes: { timeSeconds: number; userId: string }[];
 };
 
+export type CardProgressStatus = "new" | "learning" | "due";
+
+export type CardProgressDetail = {
+  cardId: string;
+  setId?: string;
+  status: CardProgressStatus;
+  level: number;
+  difficulty?: number;
+  intervalDays?: number;
+  lastReview?: number;
+  dueAt?: number;
+  reviewCount: number;
+  lapseCount: number;
+};
+
+export type ProgressSummary = {
+  totalCards: number;
+  dueCards: number;
+  masteredCards: number;
+  learningCards: number;
+  newCards: number;
+  avgReviewCount: number;
+  totalReviews: number;
+  sets: {
+    setId: string;
+    cardCount: number;
+    dueCount: number;
+    masteredCount: number;
+  }[];
+};
+
+export type DueCard = {
+  cardId: string;
+  setId: string;
+  dueAt: number;
+  level: number;
+  reviewCount: number;
+};
+
+export type StarredCard = {
+  cardId: string;
+  setId: string;
+  starredAt: number;
+};
+
+export type ReviewHistoryItem = {
+  id: string;
+  reviewedAt: number;
+  correct: boolean;
+  responseMs: number;
+  levelAfter: number;
+  intervalAfterDays: number;
+  sessionId?: string;
+};
+
+export type AnswerResult = {
+  cardId: string;
+  correct: boolean;
+  levelAfter: number;
+  intervalAfterDays: number;
+  dueAt: number;
+};
+
+export type SubmitAnswersResponse = {
+  sessionId: string;
+  setId: string;
+  results: AnswerResult[];
+};
+
+export type UserSettings = {
+  dailyGoalCards: number;
+  defaultStudyMode: string;
+  shuffleByDefault: boolean;
+  startWith: string;
+};
+
 type RequestOptions = {
   method?: string;
   body?: unknown;
@@ -207,9 +283,6 @@ export const api = {
       (data) => data.set,
     ),
 
-  getSetProgress: (id: string) =>
-    request<{ progress: SetProgress }>(`/api/sets/${id}/progress`).then((data) => data.progress),
-
   updateCard: (setId: string, cardId: string, body: { starred?: boolean }) =>
     request<{ card: ApiCard }>(`/api/sets/${setId}/cards/${cardId}`, {
       method: "PATCH",
@@ -245,11 +318,18 @@ export const api = {
 
   submitLearnAnswer: (
     setId: string,
-    body: { cardId: string; correct: boolean; sessionId?: string },
-  ) => request<{ sessionId: string }>(`/api/study/${setId}/learn/answer`, { method: "POST", body }),
+    body: { cardId: string; correct: boolean; sessionId?: string; responseMs?: number },
+  ) =>
+    request<SubmitAnswersResponse>(`/api/study/${setId}/learn/answer`, {
+      method: "POST",
+      body,
+    }),
 
-  submitAnswers: (body: { setId: string; answers: { cardId: string; correct: boolean }[] }) =>
-    request<{ sessionId: string }>("/api/study/answers", { method: "POST", body }),
+  submitAnswers: (body: {
+    setId: string;
+    sessionId?: string;
+    answers: { cardId: string; correct: boolean; responseMs?: number }[];
+  }) => request<SubmitAnswersResponse>("/api/study/answers", { method: "POST", body }),
 
   submitTest: (
     setId: string,
@@ -268,4 +348,57 @@ export const api = {
     request<{ recents: RecentSet[] }>("/api/me/recents").then((data) => data.recents),
 
   getStats: () => request<{ stats: UserStats }>("/api/me/stats").then((data) => data.stats),
+
+  // User Settings
+  getSettings: () =>
+    request<{ settings: UserSettings }>("/api/me/settings").then((data) => data.settings),
+
+  updateSettings: (body: Partial<UserSettings>) =>
+    request<{ settings: UserSettings }>("/api/me/settings", { method: "PATCH", body }).then(
+      (data) => data.settings,
+    ),
+
+  // Progress endpoints
+  getProgressSummary: () =>
+    request<{ summary: ProgressSummary }>("/api/progress/summary").then((data) => data.summary),
+
+  getDueCards: (setId?: string) =>
+    request<{ dueCards: DueCard[] }>("/api/progress/due", { query: { setId } }).then(
+      (data) => data.dueCards,
+    ),
+
+  getStarredCards: (setId?: string) =>
+    request<{ starredCards: StarredCard[] }>("/api/progress/starred", { query: { setId } }).then(
+      (data) => data.starredCards,
+    ),
+
+  getSetProgress: (setId: string) =>
+    request<{ progress: CardProgressDetail[] }>(`/api/progress/sets/${setId}`).then(
+      (data) => data.progress,
+    ),
+
+  resetSetProgress: (setId: string) =>
+    request<{ setId: string; reset: boolean }>(`/api/progress/sets/${setId}`, {
+      method: "DELETE",
+    }),
+
+  getCardProgress: (cardId: string) =>
+    request<{ progress: CardProgressDetail }>(`/api/progress/cards/${cardId}`).then(
+      (data) => data.progress,
+    ),
+
+  getCardReviewHistory: (cardId: string, limit?: number) =>
+    request<{ history: ReviewHistoryItem[] }>(`/api/progress/cards/${cardId}/history`, {
+      query: { limit: limit?.toString() },
+    }).then((data) => data.history),
+
+  resetCardProgress: (cardId: string) =>
+    request<{ cardId: string; reset: boolean }>(`/api/progress/cards/${cardId}`, {
+      method: "DELETE",
+    }),
+
+  toggleStarCard: (cardId: string) =>
+    request<{ cardId: string; starred: boolean }>(`/api/progress/cards/${cardId}/star`, {
+      method: "POST",
+    }),
 };

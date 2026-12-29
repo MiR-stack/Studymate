@@ -118,3 +118,12 @@ export const MatchScoreSchema = z.object({
   timeSeconds: z.number().positive(),
   cardsMatched: z.number().int().nonnegative().optional(),
 });
+
+export const UpdateUserSettingsSchema = z.object({
+  dailyGoalCards: z.number().int().min(1).max(1000).optional(),
+  defaultStudyMode: z
+    .enum(["flashcards", "learn", "write", "test", "match", "spaced"])
+    .optional(),
+  shuffleByDefault: z.boolean().optional(),
+  startWith: z.enum(["term", "definition"]).optional(),
+});

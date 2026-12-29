@@ -6,6 +6,7 @@ import setsRoutes from "./routes/sets.routes";
 import foldersRoutes from "./routes/folders.routes";
 import studyRoutes from "./routes/study.routes";
 import meRoutes from "./routes/me.routes";
+import progressRoutes from "./routes/progress.routes";
 import { AppError } from "./utils/errors";
 
 const app = new Hono();
@@ -31,6 +32,7 @@ app.route("/api/sets", setsRoutes);
 app.route("/api/folders", foldersRoutes);
 app.route("/api/study", studyRoutes);
 app.route("/api/me", meRoutes);
+app.route("/api/progress", progressRoutes);
 
 // 404 handler
 app.notFound((c) => {

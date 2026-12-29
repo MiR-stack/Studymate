@@ -14,12 +14,22 @@ import {
 } from "@/lib/learn-session";
 import { loadStudyTarget } from "@/lib/study-sets";
 import { cn } from "@/lib/utils";
+import { useSubmitLearnAnswer } from "@/lib/progress";
+import { api } from "@/lib/api";
 
 export const Route = createFileRoute("/_authenticated/learn/$setId")({
   loader: async ({ params }) => {
     const set = await loadStudyTarget(params.setId);
     if (!set) throw notFound();
-    return { title: set.title, cards: set.cards };
+
+    // Fetch progress to resume from where user left off
+    try {
+      const progress = await api.getSetProgress(params.setId);
+      return { title: set.title, cards: set.cards, progress };
+    } catch (error) {
+      console.error("Failed to load progress:", error);
+      return { title: set.title, cards: set.cards, progress: [] };
+    }
   },
   head: ({ loaderData }) => {
     const title = loaderData ? `Learn ${loaderData.title} | Quizlet` : "Learn | Quizlet";
@@ -71,12 +81,40 @@ function speak(text: string) {
 
 function LearnPage() {
   const { setId } = Route.useParams();
-  const { cards } = Route.useLoaderData();
-  const ids = cards.map((_, index) => String(index));
+  const { cards, progress = [] } = Route.useLoaderData();
+
+  // Filter to only cards that haven't been mastered (level < 4)
+  const getUnmasteredCards = () => {
+    if (progress.length === 0) {
+      return cards.map((_, index) => String(index));
+    }
+
+    const progressByCardId = new Map(progress.map((p) => [p.cardId, p]));
+    const unmasteredIds: string[] = [];
+
+    cards.forEach((card, index) => {
+      const cardProgress = progressByCardId.get(card.id);
+
+      // Include if: never reviewed OR not yet mastered (level < 4)
+      if (!cardProgress || cardProgress.reviewCount === 0 || cardProgress.level < 4) {
+        unmasteredIds.push(String(index));
+      }
+    });
+
+    // If all cards are mastered, include all cards
+    return unmasteredIds.length > 0 ? unmasteredIds : cards.map((_, index) => String(index));
+  };
+
+  const ids = getUnmasteredCards();
 
   const [session, setSession] = useState(() => startLearn(ids));
   const [picked, setPicked] = useState<string | null>(null);
   const [starred, setStarred] = useState<string[]>([]);
+
+  // Progress tracking
+  const [sessionId, setSessionId] = useState<string>();
+  const [answerStartTime, setAnswerStartTime] = useState<number>(Date.now());
+  const submitLearnAnswer = useSubmitLearnAnswer();
 
   const summary = roundFinished(session);
   const finished = learnFinished(session);
@@ -90,15 +128,85 @@ function LearnPage() {
       ? "Great job, you're making progress."
       : "Keep going, you'll get there.";
 
-  const moveOn = () => {
+  const moveOn = async () => {
     if (!current || picked === null) return;
-    setSession(answerLearn(session, picked === current.term));
+
+    const correct = picked === current.term;
+    const responseMs = Date.now() - answerStartTime;
+
+    // Submit answer to backend
+    try {
+      const result = await submitLearnAnswer.mutateAsync({
+        setId,
+        cardId: current.id,
+        correct,
+        sessionId,
+        responseMs,
+      });
+
+      if (!sessionId) {
+        setSessionId(result.sessionId);
+      }
+    } catch (error) {
+      console.error("Failed to submit answer:", error);
+      // Continue anyway - we don't want to block user progress
+    }
+
+    setSession(answerLearn(session, correct));
     setPicked(null);
+    setAnswerStartTime(Date.now()); // Reset timer for next card
     window.scrollTo({ top: 0 });
   };
 
+  // Submit pending answer if user closes page before clicking Continue
+  useEffect(() => {
+    const handleBeforeUnload = async (e: BeforeUnloadEvent) => {
+      if (current && picked !== null) {
+        const correct = picked === current.term;
+        const responseMs = Date.now() - answerStartTime;
+
+        // Use sendBeacon for synchronous submission
+        if (navigator.sendBeacon) {
+          const url = `/api/study/${setId}/learn/answer`;
+          const payload = JSON.stringify({
+            cardId: current.id,
+            correct,
+            sessionId,
+            responseMs,
+          });
+          const blob = new Blob([payload], { type: "application/json" });
+          navigator.sendBeacon(url, blob);
+        }
+      }
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      // Also try to submit on unmount (navigation away)
+      if (current && picked !== null) {
+        const correct = picked === current.term;
+        const responseMs = Date.now() - answerStartTime;
+
+        if (navigator.sendBeacon) {
+          const url = `/api/study/${setId}/learn/answer`;
+          const payload = JSON.stringify({
+            cardId: current.id,
+            correct,
+            sessionId,
+            responseMs,
+          });
+          const blob = new Blob([payload], { type: "application/json" });
+          navigator.sendBeacon(url, blob);
+        }
+      }
+    };
+  }, [current, picked, answerStartTime, sessionId, setId]);
+
   const continueLearning = () => {
     setSession(nextRound(session));
+    setAnswerStartTime(Date.now());
     window.scrollTo({ top: 0 });
   };
 
@@ -214,7 +322,8 @@ function LearnPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setSession(startLearn(ids));
+                    const allIds = cards.map((_, index) => String(index));
+                    setSession(startLearn(allIds));
                     window.scrollTo({ top: 0 });
                   }}
                   className={primaryPill}

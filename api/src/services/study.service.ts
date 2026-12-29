@@ -1,15 +1,15 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../db";
-import {
-  cardProgress,
-  cards,
-  reviewLogs,
-  studySessions,
-} from "../db/schema";
+import { cardProgress, cards, reviewLogs, studySessions } from "../db/schema";
 import { createReviewLogId, createSessionId } from "../utils/id";
 import { NotFoundError } from "../utils/errors";
 import { mapCard } from "../utils/mappers";
-import { applyAnswer, isMastered, levelFromInterval, type SrsState } from "./srs";
+import {
+  applyAnswer,
+  isMastered,
+  levelFromInterval,
+  type SrsState,
+} from "./srs";
 import { setsService } from "./sets.service";
 import type { z } from "zod";
 import type {
@@ -49,7 +49,9 @@ export class StudyService {
     const progressRows = await db
       .select()
       .from(cardProgress)
-      .where(and(eq(cardProgress.userId, userId), eq(cardProgress.setId, setId)));
+      .where(
+        and(eq(cardProgress.userId, userId), eq(cardProgress.setId, setId)),
+      );
     const progressByCard = new Map(progressRows.map((p) => [p.cardId, p]));
 
     const mastered: ReturnType<typeof mapCard>[] = [];
@@ -84,7 +86,11 @@ export class StudyService {
     };
   }
 
-  async recordLearnAnswer(setId: string, userId: string, input: LearnAnswerInput) {
+  async recordLearnAnswer(
+    setId: string,
+    userId: string,
+    input: LearnAnswerInput,
+  ) {
     return this.recordAnswers(userId, {
       setId,
       sessionId: input.sessionId,
@@ -104,7 +110,9 @@ export class StudyService {
 
     await db
       .delete(cardProgress)
-      .where(and(eq(cardProgress.userId, userId), eq(cardProgress.setId, setId)));
+      .where(
+        and(eq(cardProgress.userId, userId), eq(cardProgress.setId, setId)),
+      );
 
     return { setId, reset: true };
   }
@@ -123,7 +131,9 @@ export class StudyService {
     const progressRows = await db
       .select()
       .from(cardProgress)
-      .where(and(eq(cardProgress.userId, userId), eq(cardProgress.setId, setId)));
+      .where(
+        and(eq(cardProgress.userId, userId), eq(cardProgress.setId, setId)),
+      );
     const progressByCard = new Map(progressRows.map((p) => [p.cardId, p]));
 
     const due: typeof setCards = [];
@@ -340,7 +350,8 @@ export class StudyService {
     });
 
     const total = input.answers.length;
-    const scorePercent = total === 0 ? 0 : Math.round((correctCount / total) * 100);
+    const scorePercent =
+      total === 0 ? 0 : Math.round((correctCount / total) * 100);
 
     return {
       sessionId,
@@ -385,7 +396,11 @@ export class StudyService {
     }));
   }
 
-  async submitMatchScore(setId: string, userId: string, input: MatchScoreInput) {
+  async submitMatchScore(
+    setId: string,
+    userId: string,
+    input: MatchScoreInput,
+  ) {
     const set = await setsService.requireSet(setId);
     setsService.assertCanRead(set, userId);
 
@@ -467,7 +482,9 @@ export class StudyService {
     const progressRows = await db
       .select()
       .from(cardProgress)
-      .where(and(eq(cardProgress.userId, userId), eq(cardProgress.setId, setId)));
+      .where(
+        and(eq(cardProgress.userId, userId), eq(cardProgress.setId, setId)),
+      );
     const progressByCard = new Map(progressRows.map((p) => [p.cardId, p]));
 
     const counts = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
